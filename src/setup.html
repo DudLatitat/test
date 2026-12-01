@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Hermes – Connect</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f5f6f8; --card:#fff; --fg:#16181d; --muted:#5d6470; --line:#d9dde3; --accent:#4f6bed; --err:#c62f3b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111318; --card:#1a1d24; --fg:#e8eaee; --muted:#9aa1ad; --line:#2c313b; --err:#ff6b76; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--fg);
+         font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding:16px; }
+  .card { width:100%; max-width:440px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:28px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  p { margin:0 0 20px; color:var(--muted); }
+  label { display:block; font-weight:600; margin-bottom:6px; }
+  input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:transparent; color:inherit; font:inherit; }
+  input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  .hint { font-size:13px; color:var(--muted); margin:6px 0 18px; }
+  .row { display:flex; gap:8px; }
+  button { flex:1; padding:10px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--fg); border-color:var(--line); }
+  .error { white-space:pre-wrap; color:var(--err); border:1px solid currentColor; border-radius:8px; padding:10px 12px; margin-bottom:18px; font-size:14px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+  <form class="card" id="form">
+    <h1>Connect to Hermes</h1>
+    <p>Enter the address of the machine running your Hermes web UI.</p>
+    <div class="error" id="error" hidden></div>
+    <label for="url">Server address</label>
+    <input id="url" placeholder="192.168.1.50:8080" autofocus spellcheck="false" autocomplete="off">
+    <div class="hint">IP and port, or a full URL like http://my-server.local:8080 — saved for next time.</div>
+    <div class="row">
+      <button type="button" class="secondary" id="retry" hidden>Retry</button>
+      <button type="submit">Connect</button>
+    </div>
+  </form>
+<script>
+  const q = new URLSearchParams(location.search);
+  const input = document.getElementById('url');
+  const errBox = document.getElementById('error');
+  const retry = document.getElementById('retry');
+  if (q.get('current')) { input.value = q.get('current'); retry.hidden = false; }
+  if (q.get('error')) { errBox.textContent = q.get('error'); errBox.hidden = false; }
+  input.select();
+  retry.onclick = () => window.hermes.retry();
+  document.getElementById('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await window.hermes.connect(input.value);
+    if (!res.ok) { errBox.textContent = res.error; errBox.hidden = false; }
+  };
+</script>
+</body>
+</html>

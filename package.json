@@ -1,0 +1,26 @@
+{
+  "name": "hermes-desktop",
+  "productName": "Hermes Desktop",
+  "version": "1.0.0",
+  "description": "Standalone desktop window for your self-hosted Hermes web UI",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.hermes.desktop",
+    "productName": "Hermes Desktop",
+    "files": ["src/**/*"],
+    "win": { "target": ["nsis", "portable"] },
+    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.productivity" },
+    "linux": { "target": ["AppImage", "deb"], "category": "Utility" }
+  }
+}
