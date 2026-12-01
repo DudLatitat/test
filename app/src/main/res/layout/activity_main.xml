@@ -5,6 +5,24 @@
     android:layout_height="match_parent"
     android:background="@color/bg">
 
+    <!-- Strips behind the status bar and nav bar, recolored to match the page. -->
+    <View
+        android:id="@+id/topScrim"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_gravity="top" />
+
+    <View
+        android:id="@+id/bottomScrim"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_gravity="bottom" />
+
+    <FrameLayout
+    android:id="@+id/content"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
     <WebView
         android:id="@+id/web"
         android:layout_width="match_parent"
@@ -130,4 +148,5 @@
             </LinearLayout>
         </FrameLayout>
     </ScrollView>
+</FrameLayout>
 </FrameLayout>

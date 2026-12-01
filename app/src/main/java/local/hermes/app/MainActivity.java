@@ -33,6 +33,12 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.ViewGroup;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,6 +61,25 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingPermission;
 
+    private View topScrim, bottomScrim;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean resumed = false;
+
+    /** Finds the first non-transparent background at the top and bottom edge of the page. */
+    private static final String SAMPLE_COLORS_JS =
+            "(function(){function c(y){var e=document.elementFromPoint(innerWidth/2,y);"
+            + "while(e){var b=getComputedStyle(e).backgroundColor;"
+            + "if(b&&b!=='transparent'&&!/rgba\\(.*,\\s*0\\)$/.test(b))return b;e=e.parentElement;}"
+            + "return getComputedStyle(document.body||document.documentElement).backgroundColor;}"
+            + "return c(1)+'|'+c(innerHeight-1);})()";
+
+    private final Runnable colorPoller = new Runnable() {
+        @Override public void run() {
+            if (resumed && web.getVisibility() == View.VISIBLE) sampleBarColors();
+            handler.postDelayed(this, 1500);
+        }
+    };
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,12 +95,19 @@ public class MainActivity extends Activity {
         errorText = findViewById(R.id.error);
         retryButton = findViewById(R.id.retry);
 
+        topScrim = findViewById(R.id.topScrim);
+        bottomScrim = findViewById(R.id.bottomScrim);
+        View content = findViewById(R.id.content);
+
         // Keep content clear of the status bar, nav bar, notch and keyboard.
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root), (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout());
             Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-            v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+            int bottom = Math.max(bars.bottom, ime.bottom);
+            content.setPadding(bars.left, bars.top, bars.right, bottom);
+            setHeight(topScrim, bars.top);
+            setHeight(bottomScrim, bottom);
             return WindowInsetsCompat.CONSUMED;
         });
 
@@ -136,6 +168,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 progress.setVisibility(View.GONE);
+                sampleBarColors();
                 CookieManager.getInstance().flush();
             }
 
@@ -237,6 +270,54 @@ public class MainActivity extends Activity {
         web.setVisibility(View.VISIBLE);
     }
 
+    // ---- System bar colors that follow the page ------------------------------------
+
+    private static void setHeight(View v, int h) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp.height != h) { lp.height = h; v.setLayoutParams(lp); }
+    }
+
+    private void sampleBarColors() {
+        web.evaluateJavascript(SAMPLE_COLORS_JS, result -> {
+            if (result == null || result.length() < 3) return;
+            String[] parts = result.replace("\"", "").split("\\|");
+            if (parts.length != 2) return;
+            Integer top = parseCssColor(parts[0]), bottom = parseCssColor(parts[1]);
+            if (top != null) setBarColor(topScrim, top, true);
+            if (bottom != null) setBarColor(bottomScrim, bottom, false);
+        });
+    }
+
+    private void setBarColor(View scrim, int color, boolean statusBar) {
+        scrim.setBackgroundColor(color);
+        boolean light = (0.299 * Color.red(color) + 0.587 * Color.green(color)
+                + 0.114 * Color.blue(color)) > 160;
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (statusBar) c.setAppearanceLightStatusBars(light);
+        else c.setAppearanceLightNavigationBars(light);
+    }
+
+    private void resetBarColors() {
+        topScrim.setBackgroundColor(Color.TRANSPARENT);
+        bottomScrim.setBackgroundColor(Color.TRANSPARENT);
+        boolean night = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.setAppearanceLightStatusBars(!night);
+        c.setAppearanceLightNavigationBars(!night);
+    }
+
+    /** Parses "rgb(r, g, b)" / "rgba(r, g, b, a)"; returns null for transparent or unknown. */
+    static Integer parseCssColor(String css) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("rgba?\\(\\s*(\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)(?:[,\\s/]+([\\d.]+))?")
+                .matcher(css);
+        if (!m.find()) return null;
+        if (m.group(4) != null && Float.parseFloat(m.group(4)) < 0.5f) return null;
+        return Color.rgb(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+    }
+
     private void showSetup(String error) {
         String current = serverUrl();
         if (current != null && urlInput.getText().length() == 0) urlInput.setText(current);
@@ -245,6 +326,7 @@ public class MainActivity extends Activity {
         errorText.setVisibility(error != null ? View.VISIBLE : View.GONE);
         web.setVisibility(View.GONE);
         setup.setVisibility(View.VISIBLE);
+        resetBarColors();
     }
 
     // ---- Permissions (mic / camera for voice input etc.) ----------------------------
@@ -325,6 +407,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
+        handler.removeCallbacks(colorPoller);
         web.onPause();
         CookieManager.getInstance().flush();
     }
@@ -333,10 +417,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        resumed = true;
+        handler.removeCallbacks(colorPoller);
+        handler.post(colorPoller);
     }
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         web.destroy();
         super.onDestroy();
     }
