@@ -16,9 +16,10 @@ import androidx.core.app.ServiceCompat;
  */
 public class WorkService extends Service {
     private static final String EXTRA_TITLE = "title";
+    private static final String EXTRA_SINCE = "since";
 
-    static void start(Context ctx, String title) {
-        Intent i = new Intent(ctx, WorkService.class).putExtra(EXTRA_TITLE, title);
+    static void start(Context ctx, String title, long since) {
+        Intent i = new Intent(ctx, WorkService.class).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_SINCE, since);
         try {
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
             else ctx.startService(i);
@@ -35,15 +36,9 @@ public class WorkService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String title = intent != null ? intent.getStringExtra(EXTRA_TITLE) : null;
-        Notification n = Notifier.builder(this, Notifier.CH_WORKING)
-                .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle("Hermes is working…")
-                .setContentText(title != null && !title.isEmpty() ? title : "You'll get a notification when it's done.")
-                .setContentIntent(Notifier.openApp(this))
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setProgress(0, 0, true)
-                .build();
+        long since = intent != null ? intent.getLongExtra(EXTRA_SINCE, System.currentTimeMillis())
+                : System.currentTimeMillis();
+        Notification n = Notifier.working(this, title, since);
         int type = Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
         try {
             ServiceCompat.startForeground(this, Notifier.ID_WORKING, n, type);

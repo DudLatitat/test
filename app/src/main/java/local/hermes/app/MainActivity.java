@@ -331,7 +331,7 @@ public class MainActivity extends Activity {
                 if (!busy) {
                     busy = true;
                     busySince = System.currentTimeMillis();
-                    WorkService.start(this, displayTitle());
+                    WorkService.start(this, displayTitle(), busySince);
                     updateKeepScreenOn();
                 }
             } else if (busy && ++idlePolls >= 2) { // idle for ~3s, not just between steps
@@ -341,16 +341,24 @@ public class MainActivity extends Activity {
                 long ran = System.currentTimeMillis() - busySince;
                 boolean pageAlreadyNotified = System.currentTimeMillis() - lastPageNotification < 15000;
                 if (!resumed && ran > 3000 && !pageAlreadyNotified) {
-                    Notifier.showDone(this, "Hermes finished", displayTitle().isEmpty()
-                            ? "Your task is done (" + formatDuration(ran) + ")."
-                            : displayTitle() + " · done in " + formatDuration(ran));
+                    Notifier.showDone(this, displayTitle().isEmpty()
+                            ? "✓ Task done in " + formatDuration(ran)
+                            : "✓ " + displayTitle() + " — done in " + formatDuration(ran));
                 }
             }
         });
     }
 
     private String displayTitle() {
-        String t = pageTitle == null ? "" : pageTitle.trim();
+        return cleanTitle(pageTitle);
+    }
+
+    /** "● Introduce yourself · Hermes" -> "Introduce yourself" */
+    static String cleanTitle(String raw) {
+        String t = raw == null ? "" : raw.trim();
+        t = t.replaceAll("^[\\s•●○◉⏺✱*·⋯…\\u2800-\\u28FF]+", "");               // busy dots/spinners
+        t = t.replaceAll("^\\(\\d+\\)\\s*", "");                                  // "(3) " unread counts
+        t = t.replaceAll("\\s*[·|\\-–—:]\\s*Hermes(\\s.*)?$", "").trim();           // " · Hermes"
         return t.equalsIgnoreCase("hermes") ? "" : t;
     }
 
@@ -380,7 +388,8 @@ public class MainActivity extends Activity {
                 if (url == null || !isServerUri(Uri.parse(url))) return;
                 lastPageNotification = System.currentTimeMillis();
                 if (!resumed) {
-                    Notifier.showDone(MainActivity.this, title.isEmpty() ? "Hermes" : title, body);
+                    String line = title.isEmpty() ? body : body.isEmpty() ? title : title + ": " + body;
+                    if (!line.isEmpty()) Notifier.showDone(MainActivity.this, line);
                 }
             });
         }
