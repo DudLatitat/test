@@ -1,34 +1,31 @@
-# Hermes Desktop
+# Hermes for Android
 
-A small standalone desktop app that opens your self-hosted **Hermes** web UI in its own window. It works like a dedicated browser that only goes to your Hermes server.
+A small Android app that opens your self-hosted **Hermes** web UI full-screen, like a native app, with no browser address bar or tabs.
+
+## Install
+1. Download `Hermes.apk` to your phone. Get it from **Actions → Build APK → Run workflow → (open the finished run) → Hermes-apk** on GitHub, or build it yourself (see below).
+2. Open the file. When Android asks, allow your browser or file manager to **install unknown apps**.
+3. Open **Hermes** and enter your server address, for example `192.168.1.50:8080`.
+
+Your phone must be able to reach the server: be on the same Wi-Fi, or use a VPN such as Tailscale or WireGuard when you're away from home.
 
 ## Features
-- On first launch it asks for your server address (for example `192.168.1.50:8080` or `http://my-server.local:8080`) and remembers it.
-- Opens straight into Hermes after that, and remembers the window size and position.
-- **Hermes → Change Server Address…** (`Ctrl/Cmd + ,`) lets you change the address at any time.
-- If the server can't be reached, it shows the error with **Retry** and **Connect** buttons instead of a blank window.
-- Links to other websites open in your normal browser.
+- Remembers your server address and opens straight into Hermes.
+- **Change server:** long-press the Hermes app icon → *Change server*.
+- If the server can't be reached, it shows the error with **Retry** and **Connect** buttons.
+- Plain `http://` addresses work, which is the usual setup on a home network.
 - Self-signed HTTPS certificates are accepted for your Hermes server only.
-- Microphone, camera and notification access is granted to your Hermes server only.
+- Back button navigates within Hermes.
+- File and image uploads use the Android file picker.
+- Microphone and camera access (e.g. voice input) is asked for only when Hermes requests it.
+- Links to other websites open in your normal browser.
+- Supports light and dark mode, and keeps the screen clear of the keyboard and notch.
 
-## Get an installer (no build tools needed)
-1. On GitHub, open **Actions → Build installers → Run workflow**.
-2. When the run finishes, download the artifact for your OS:
-   - Windows: `.exe` installer, or the portable `.exe`
-   - macOS: `.dmg`. The app is unsigned, so the first time you open it, right-click it and choose **Open**.
-   - Linux: `.AppImage` (run `chmod +x` on it first) or `.deb`
-
-Pushing a tag such as `v1.0.0` also starts the build.
-
-## Run or build it yourself
-Requires Node.js 18 or newer.
+## Build it yourself
+Requires JDK 17+ and the Android SDK (`ANDROID_HOME` set).
 ```bash
-npm install
-npm start            # run in development
-npm run dist         # build an installer for the OS you're on (output goes to dist/)
+./gradlew assembleRelease
+# -> app/build/outputs/apk/release/app-release.apk
 ```
 
-Settings are stored in `config.json` in the app's user-data folder:
-- Windows: `%APPDATA%\Hermes Desktop`
-- macOS: `~/Library/Application Support/Hermes Desktop`
-- Linux: `~/.config/Hermes Desktop`
+Note: the APK is signed with the build machine's debug key. An APK built on a different machine or CI run has a different key, so Android will refuse to install it over the old one. Uninstall Hermes first, then install the new APK. You'll need to re-enter the server address.

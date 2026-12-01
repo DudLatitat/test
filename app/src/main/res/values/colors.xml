@@ -1,0 +1,9 @@
+<resources>
+    <color name="bg">#F5F6F8</color>
+    <color name="card">#FFFFFF</color>
+    <color name="fg">#16181D</color>
+    <color name="muted">#5D6470</color>
+    <color name="line">#D9DDE3</color>
+    <color name="accent">#4F6BED</color>
+    <color name="error">#C62F3B</color>
+</resources>
