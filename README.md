@@ -19,6 +19,8 @@ Your phone must be able to reach the server: be on the same Wi-Fi, or use a VPN 
 - File and image uploads use the Android file picker.
 - Microphone and camera access (e.g. voice input) is asked for only when Hermes requests it.
 - Links to other websites open in your normal browser.
+- **Task-finished alerts:** while Hermes is working (a Stop button is showing), the app keeps the screen on. If you leave the app, it shows a quiet "Hermes is working…" notification so Android doesn't freeze it, then alerts you when the task finishes. Notifications Hermes sends itself are also shown as Android notifications.
+- Status and navigation bars take on the page's colors.
 - Supports light and dark mode, and keeps the screen clear of the keyboard and notch.
 
 ## Build it yourself

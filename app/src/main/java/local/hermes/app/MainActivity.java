@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     static final String ACTION_CHANGE_SERVER = "local.hermes.app.CHANGE_SERVER";
     private static final int REQ_FILE = 1;
     private static final int REQ_PERMS = 2;
+    private static final int REQ_NOTIF = 3;
 
     private SharedPreferences prefs;
     private WebView web;
@@ -73,10 +74,43 @@ public class MainActivity extends Activity {
             + "return getComputedStyle(document.body||document.documentElement).backgroundColor;}"
             + "return c(1)+'|'+c(innerHeight-1);})()";
 
-    private final Runnable colorPoller = new Runnable() {
+    /**
+     * Is Hermes working? While a task runs, the UI shows a "Stop" button; we look for a visible
+     * button whose label, tooltip, test id or class says stop/interrupt/abort.
+     * Returns [busy, document.title].
+     */
+    private static final String BUSY_JS =
+            "(function(){var re=/(^|[^a-z])(stop|interrupt|abort|cancel generation|cancel run)([^a-z]|$)/i;"
+            + "var els=document.querySelectorAll('button,[role=button]');"
+            + "for(var i=0;i<els.length;i++){var e=els[i];"
+            + "var t=(e.innerText||'').trim();"
+            + "var l=[e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),"
+            + "e.getAttribute('data-tooltip'),typeof e.className==='string'?e.className:'',t.length<=24?t:''].join(' ');"
+            + "if(!re.test(l))continue;var r=e.getBoundingClientRect();"
+            + "if(r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden')return [true,document.title];}"
+            + "return [false,document.title];})()";
+
+    /** Lets Hermes's own notifications (if it sends any) show up as Android notifications. */
+    private static final String NOTIFICATION_SHIM_JS =
+            "(function(){if(window.Notification&&window.Notification.__hermesApp)return;"
+            + "function N(t,o){HermesApp.notify(String(t||''),o&&o.body?String(o.body):'');}"
+            + "N.permission='granted';N.__hermesApp=true;"
+            + "N.requestPermission=function(cb){if(cb)cb('granted');return Promise.resolve('granted');};"
+            + "N.prototype.close=function(){};N.prototype.addEventListener=function(){};"
+            + "window.Notification=N;})()";
+
+    private static final long POLL_MS = 1500;
+    private boolean busy = false;
+    private int idlePolls = 0;
+    private long busySince = 0;
+    private long lastPageNotification = 0;
+    private String pageTitle = "";
+
+    private final Runnable poller = new Runnable() {
         @Override public void run() {
             if (resumed && web.getVisibility() == View.VISIBLE) sampleBarColors();
-            handler.postDelayed(this, 1500);
+            if (pageLoaded && serverUrl() != null) checkBusy();
+            handler.postDelayed(this, POLL_MS);
         }
     };
 
@@ -123,6 +157,8 @@ public class MainActivity extends Activity {
         });
 
         configureWebView();
+        Notifier.ensureChannels(this);
+        handler.post(poller);
 
         if (savedInstanceState != null && serverUrl() != null
                 && web.restoreState(savedInstanceState) != null) {
@@ -147,6 +183,12 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setSupportZoom(false);
 
+        // Keep the page's renderer at full priority while a task runs in the background.
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
+        web.addJavascriptInterface(new PageBridge(), "HermesApp");
+
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(web, true);
@@ -169,6 +211,8 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 progress.setVisibility(View.GONE);
                 sampleBarColors();
+                view.evaluateJavascript(NOTIFICATION_SHIM_JS, null);
+                askNotificationPermissionOnce();
                 CookieManager.getInstance().flush();
             }
 
@@ -268,6 +312,78 @@ public class MainActivity extends Activity {
     private void showWeb() {
         setup.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
+    }
+
+    // ---- "Task finished" notifications + keep screen on while working ---------------
+
+    private void checkBusy() {
+        web.evaluateJavascript(BUSY_JS, result -> {
+            boolean nowBusy;
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(result);
+                nowBusy = a.getBoolean(0);
+                pageTitle = a.optString(1, "");
+            } catch (Exception e) {
+                return;
+            }
+            if (nowBusy) {
+                idlePolls = 0;
+                if (!busy) {
+                    busy = true;
+                    busySince = System.currentTimeMillis();
+                    WorkService.start(this, displayTitle());
+                    updateKeepScreenOn();
+                }
+            } else if (busy && ++idlePolls >= 2) { // idle for ~3s, not just between steps
+                busy = false;
+                WorkService.stop(this);
+                updateKeepScreenOn();
+                long ran = System.currentTimeMillis() - busySince;
+                boolean pageAlreadyNotified = System.currentTimeMillis() - lastPageNotification < 15000;
+                if (!resumed && ran > 3000 && !pageAlreadyNotified) {
+                    Notifier.showDone(this, "Hermes finished", displayTitle().isEmpty()
+                            ? "Your task is done (" + formatDuration(ran) + ")."
+                            : displayTitle() + " · done in " + formatDuration(ran));
+                }
+            }
+        });
+    }
+
+    private String displayTitle() {
+        String t = pageTitle == null ? "" : pageTitle.trim();
+        return t.equalsIgnoreCase("hermes") ? "" : t;
+    }
+
+    static String formatDuration(long ms) {
+        long s = ms / 1000;
+        return s < 60 ? s + "s" : (s / 60) + "m " + (s % 60) + "s";
+    }
+
+    private void updateKeepScreenOn() {
+        if (busy) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void askNotificationPermissionOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || Notifier.allowed(this)
+                || prefs.getBoolean("askedNotif", false)) return;
+        prefs.edit().putBoolean("askedNotif", true).apply();
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+    }
+
+    /** Called from the page through the Notification shim. */
+    private class PageBridge {
+        @android.webkit.JavascriptInterface
+        public void notify(String title, String body) {
+            runOnUiThread(() -> {
+                String url = web.getUrl();
+                if (url == null || !isServerUri(Uri.parse(url))) return;
+                lastPageNotification = System.currentTimeMillis();
+                if (!resumed) {
+                    Notifier.showDone(MainActivity.this, title.isEmpty() ? "Hermes" : title, body);
+                }
+            });
+        }
     }
 
     // ---- System bar colors that follow the page ------------------------------------
@@ -408,7 +524,6 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
-        handler.removeCallbacks(colorPoller);
         web.onPause();
         CookieManager.getInstance().flush();
     }
@@ -418,13 +533,12 @@ public class MainActivity extends Activity {
         super.onResume();
         web.onResume();
         resumed = true;
-        handler.removeCallbacks(colorPoller);
-        handler.post(colorPoller);
     }
 
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (busy) WorkService.stop(this);
         web.destroy();
         super.onDestroy();
     }
