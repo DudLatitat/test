@@ -36,13 +36,37 @@ Note: the APK is signed with the build machine's debug key. An APK built on a di
 
 # Antigravity for Android (`antigravity/`)
 
-A second app that opens Google Antigravity like a standalone app. It has its own icon, opens straight to your project, and uses a dark theme.
+A second app that opens Google Antigravity like a standalone app. It uses the official Antigravity icon, opens straight to your project, and uses a dark theme.
 
-- **Why it's different from Hermes:** it opens in a Chrome Custom Tab, not a WebView, because Google blocks sign-in inside embedded WebViews. You stay signed in with the Google accounts already in Chrome.
-- **Address bar:** a thin address bar remains at the top. Android only lets an app fully hide it for websites the app owner controls. It slides away as you scroll.
-- **Long-press the icon** for these shortcuts:
-  - **Change start page:** paste any Antigravity link.
-  - **Antigravity home:** opens the main page.
-- No task-finished alerts or keep-screen-on. The app can't read Google's page, so it can't tell when a task finishes.
+It runs Antigravity in Chrome, not a WebView, because Google blocks sign-in inside embedded WebViews. You stay signed in with the Google accounts already in Chrome. The app is a Trusted Web Activity, so it runs full-screen with no address bar once Chrome is told to trust it (below). Until then, Chrome shows a thin address bar.
 
-Build it with `./gradlew :antigravity:assembleRelease`. The APK is written to `antigravity/build/outputs/apk/release/`.
+## Remove the address bar (one-time setup)
+Chrome normally hides the bar only after antigravity.google.com confirms it approves this app, which Google's site won't do. Chrome has a developer switch that skips that check for one site on your own phone. You set it with one command:
+
+1. **Turn on Developer options:** go to *Settings → About phone → Software information* and tap **Build number** 7 times.
+2. **Run this command once** in an `adb shell`. Choose one of:
+   - **From a computer** with adb (USB debugging on):
+     ```
+     adb shell "echo '_ --disable-digital-asset-link-verification-for-url=\"https://antigravity.google.com\"' > /data/local/tmp/chrome-command-line"
+     ```
+   - **On the phone, no computer:** install **Shizuku** and **aShell** from the Play Store. Start Shizuku via *Wireless debugging* (Shizuku walks you through it). Then run this in aShell:
+     ```
+     echo '_ --disable-digital-asset-link-verification-for-url="https://antigravity.google.com"' > /data/local/tmp/chrome-command-line
+     ```
+3. **Enable the Chrome flag:** in Chrome, open `chrome://flags`, search **"command line"**, set **Enable command line on non-rooted devices** to *Enabled*, then tap **Relaunch**.
+4. **Restart Chrome:** go to *Settings → Apps → Chrome → Force stop*. Then open the Antigravity app; the bar is gone.
+
+This lasts across reboots. Clearing Chrome's data or resetting flags undoes it, so repeat steps 3–4 if the bar comes back. The skip applies only to antigravity.google.com.
+
+## Shortcuts
+Long-press the app icon for:
+- **Change start page:** paste any Antigravity link.
+- **Antigravity home:** opens the main page.
+
+The app can't read Google's page, so there are no task-finished alerts or keep-screen-on.
+
+## Build
+```bash
+./gradlew :antigravity:assembleRelease   # -> antigravity/build/outputs/apk/release/
+```
+The build downloads the Antigravity logo from gstatic.com, so the image isn't stored in this repo.

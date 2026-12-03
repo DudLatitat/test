@@ -16,12 +16,23 @@ import android.widget.Toast;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.browser.customtabs.CustomTabsServiceConnection;
+import androidx.browser.customtabs.CustomTabsSession;
+import androidx.browser.trusted.TrustedWebActivityDisplayMode;
+import androidx.browser.trusted.TrustedWebActivityIntentBuilder;
+
+import android.content.ComponentName;
 
 import java.util.Arrays;
 
 /**
- * Opens Antigravity in a Chrome Custom Tab. Using Chrome's engine (not a WebView) is what lets
- * Google sign-in work, and it shares the Google accounts you're already signed into in Chrome.
+ * Opens Antigravity in Chrome as a Trusted Web Activity (full screen, no address bar).
+ * Using Chrome's engine (not a WebView) is what lets Google sign-in work, and it shares the
+ * Google accounts you're already signed into in Chrome.
+ *
+ * Chrome only hides the address bar once it has verified the site approves this app. Google's
+ * site can't approve it, so on your phone you tell Chrome to skip that check for
+ * antigravity.google.com (see README). Without that, Chrome still opens it, just with the bar.
  */
 public class LauncherActivity extends Activity {
 
@@ -132,7 +143,80 @@ public class LauncherActivity extends Activity {
         return s;
     }
 
+    private CustomTabsServiceConnection connection;
+
     private void open(String url) {
+        String pkg = chromePackage();
+        if (pkg == null) {
+            openCustomTab(url, null);
+            return;
+        }
+        unbind();
+        connection = new CustomTabsServiceConnection() {
+            @Override
+            public void onCustomTabsServiceConnected(ComponentName name, CustomTabsClient client) {
+                client.warmup(0);
+                CustomTabsSession session = client.newSession(null);
+                if (session == null) {
+                    openCustomTab(url, pkg);
+                    return;
+                }
+                try {
+                    new TrustedWebActivityIntentBuilder(Uri.parse(url))
+                            .setColorScheme(CustomTabsIntent.COLOR_SCHEME_DARK)
+                            .setDefaultColorSchemeParams(darkColors())
+                            .setColorSchemeParams(CustomTabsIntent.COLOR_SCHEME_DARK, darkColors())
+                            .setDisplayMode(new TrustedWebActivityDisplayMode.DefaultMode())
+                            .build(session)
+                            .launchTrustedWebActivity(LauncherActivity.this);
+                    tabOpened = true;
+                } catch (RuntimeException e) {
+                    openCustomTab(url, pkg);
+                }
+            }
+
+            @Override
+            public void onServiceDisconnected(ComponentName name) {
+            }
+        };
+        if (!CustomTabsClient.bindCustomTabsService(this, pkg, connection)) {
+            connection = null;
+            openCustomTab(url, pkg);
+        }
+    }
+
+    private void unbind() {
+        if (connection != null) {
+            try {
+                unbindService(connection);
+            } catch (RuntimeException ignored) {
+            }
+            connection = null;
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        unbind();
+        super.onDestroy();
+    }
+
+    /** Prefer Chrome (where your Google sign-in lives), whatever the default browser is. */
+    private String chromePackage() {
+        return CustomTabsClient.getPackageName(this,
+                Arrays.asList("com.android.chrome", "com.chrome.beta", "com.chrome.dev"), true);
+    }
+
+    private static CustomTabColorSchemeParams darkColors() {
+        return new CustomTabColorSchemeParams.Builder()
+                .setToolbarColor(DARK)
+                .setNavigationBarColor(DARK)
+                .setNavigationBarDividerColor(DARK)
+                .build();
+    }
+
+    /** Fallback: a regular Custom Tab (has an address bar). */
+    private void openCustomTab(String url, String pkg) {
         CustomTabColorSchemeParams dark = new CustomTabColorSchemeParams.Builder()
                 .setToolbarColor(DARK)
                 .setNavigationBarColor(DARK)
@@ -150,9 +234,6 @@ public class LauncherActivity extends Activity {
                 .setInstantAppsEnabled(false)
                 .build();
 
-        // Prefer Chrome (where your Google sign-in lives), whatever the default browser is.
-        String pkg = CustomTabsClient.getPackageName(this,
-                Arrays.asList("com.android.chrome", "com.chrome.beta", "com.chrome.dev"), true);
         if (pkg != null) tab.intent.setPackage(pkg);
 
         try {

@@ -10,14 +10,20 @@ android {
         applicationId 'local.antigravity.app'
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 
     buildTypes {
         release {
             minifyEnabled false
             signingConfig signingConfigs.debug
+        }
+    }
+
+    sourceSets {
+        main {
+            res.srcDir("$buildDir/generated/logo/res")
         }
     }
 
@@ -30,3 +36,16 @@ android {
 dependencies {
     implementation 'androidx.browser:browser:1.8.0'
 }
+
+// Fetch the official Antigravity logo at build time, so the trademarked image isn't stored in this
+// public repo.
+def logoFile = file("$buildDir/generated/logo/res/drawable-nodpi/ag_logo.png")
+def fetchLogo = tasks.register('fetchLogo') {
+    outputs.file(logoFile)
+    doLast {
+        logoFile.parentFile.mkdirs()
+        new URL('https://www.gstatic.com/antigravity/logos/antigravity-icon__full-color.png')
+                .withInputStream { input -> logoFile.withOutputStream { it << input } }
+    }
+}
+tasks.named('preBuild') { dependsOn fetchLogo }
