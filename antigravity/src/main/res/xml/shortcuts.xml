@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon for these. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="change_page"
+        android:icon="@drawable/ic_edit"
+        android:shortcutShortLabel="@string/change_page">
+        <intent
+            android:action="local.antigravity.app.CHANGE_PAGE"
+            android:targetPackage="local.antigravity.app"
+            android:targetClass="local.antigravity.app.LauncherActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_home"
+        android:icon="@drawable/ic_home"
+        android:shortcutShortLabel="@string/open_home">
+        <intent
+            android:action="local.antigravity.app.OPEN_HOME"
+            android:targetPackage="local.antigravity.app"
+            android:targetClass="local.antigravity.app.LauncherActivity" />
+    </shortcut>
+</shortcuts>

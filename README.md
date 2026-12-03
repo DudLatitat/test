@@ -31,3 +31,18 @@ Requires JDK 17+ and the Android SDK (`ANDROID_HOME` set).
 ```
 
 Note: the APK is signed with the build machine's debug key. An APK built on a different machine or CI run has a different key, so Android will refuse to install it over the old one. Uninstall Hermes first, then install the new APK. You'll need to re-enter the server address.
+
+---
+
+# Antigravity for Android (`antigravity/`)
+
+A second app that opens Google Antigravity like a standalone app. It has its own icon, opens straight to your project, and uses a dark theme.
+
+- **Why it's different from Hermes:** it opens in a Chrome Custom Tab, not a WebView, because Google blocks sign-in inside embedded WebViews. You stay signed in with the Google accounts already in Chrome.
+- **Address bar:** a thin address bar remains at the top. Android only lets an app fully hide it for websites the app owner controls. It slides away as you scroll.
+- **Long-press the icon** for these shortcuts:
+  - **Change start page:** paste any Antigravity link.
+  - **Antigravity home:** opens the main page.
+- No task-finished alerts or keep-screen-on. The app can't read Google's page, so it can't tell when a task finishes.
+
+Build it with `./gradlew :antigravity:assembleRelease`. The APK is written to `antigravity/build/outputs/apk/release/`.

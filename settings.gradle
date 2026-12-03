@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "HermesAndroid"
-include ':app'
+include ':app', ':antigravity'

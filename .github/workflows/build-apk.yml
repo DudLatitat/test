@@ -16,8 +16,14 @@ jobs:
           java-version: 17
       - uses: android-actions/setup-android@v3
       - run: ./gradlew assembleRelease --no-daemon
-      - run: mv app/build/outputs/apk/release/app-release.apk Hermes.apk
+      - run: |
+          mv app/build/outputs/apk/release/app-release.apk Hermes.apk
+          mv antigravity/build/outputs/apk/release/antigravity-release.apk Antigravity.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Hermes-apk
           path: Hermes.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Antigravity-apk
+          path: Antigravity.apk
